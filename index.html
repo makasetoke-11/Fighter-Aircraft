@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>ACE PILOT: 6 AIRCRAFTS</title>
+  <style>
+    * { box-sizing: border-box; user-select: none; }
+    body {
+      margin: 0; background-color: #050a14; color: #00ffcc;
+      font-family: 'Courier New', monospace; overflow: hidden; touch-action: none;
+    }
+    canvas { display: block; width: 100vw; height: 100vh; }
+    #hangar {
+      position: absolute; inset: 0; background: rgba(5, 12, 24, 0.94);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: 15px; z-index: 10; overflow-y: auto;
+    }
+    h1 { margin: 0 0 5px; font-size: 24px; text-shadow: 0 0 10px #00ffcc; text-align: center; }
+    .sub { color: #88ccff; font-size: 13px; margin-bottom: 15px; text-align: center; }
+    .grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 10px; width: 100%; max-width: 720px;
+    }
+    .card {
+      border: 1px solid #0088aa; background: rgba(0, 40, 60, 0.5);
+      padding: 10px; border-radius: 6px; cursor: pointer; transition: 0.2s;
+    }
+    .card:hover, .card:active {
+      border-color: #00ffcc; background: rgba(0, 120, 140, 0.4); transform: translateY(-2px);
+    }
+    .card h3 { margin: 0 0 4px; font-size: 16px; color: #fff; }
+    .role { font-size: 11px; color: #ffcc00; margin-bottom: 6px; display: block; }
+    .stat { font-size: 11px; color: #aaddff; line-height: 1.4; }
+    #hud {
+      position: absolute; top: 10px; left: 15px; right: 15px;
+      display: flex; justify-content: space-between; pointer-events: none;
+      font-size: 14px; font-weight: bold; text-shadow: 1px 1px 2px #000;
+    }
+    #controls {
+      position: absolute; bottom: 20px; right: 20px; display: none; gap: 12px; z-index: 5;
+    }
+    .btn {
+      width: 65px; height: 65px; border-radius: 50%; border: 2px solid #00ffcc;
+      background: rgba(0, 255, 204, 0.15); color: #fff; font-weight: bold;
+      font-size: 12px; display: flex; align-items: center; justify-content: center;
+    }
+    .btn:active { background: rgba(0, 255, 204, 0.5); }
+  </style>
+</head>
+<body>
+
+  <!-- 格納庫（機体選択画面） -->
+  <div id="hangar">
+    <h1>✈ FIGHTER AIRCRAFT PILOT</h1>
+    <div class="sub">出撃する機体を選択してください（PC: 矢印/WASD移動・Space機銃・Mミサイル）</div>
+    <div class="grid" id="aircraft-list"></div>
+  </div>
+
+  <!-- 戦闘中HUD -->
+  <div id="hud" style="display:none;">
+    <div>
+      AIRCRAFT: <span id="hud-name"></span><br>
+      HP: <span id="hud-hp">100</span>% | SCORE: <span id="hud-score">0</span>
+    </div>
+    <div style="text-align:right;">
+      SPEED: <span id="hud-spd"></span> kt<br>
+      MSL: <span id="hud-msl">READY</span>
+    </div>
+  </div>
+
+  <!-- スマホ・マウス用アクションボタン -->
+  <div id="controls">
+    <div class="btn" id="btn-gun">GUN</div>
+    <div class="btn" id="btn-msl" style="border-color:#ff4444;">MSL</div>
+  </div>
+
+  <canvas id="game"></canvas>
+
+  <!-- ゲーム本体（game.js）の読み込み -->
+  <script src="game.js"></script>
+</body>
+</html>
