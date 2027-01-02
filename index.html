@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>ACE PILOT: 6 AIRCRAFTS</title>
+  <style>
+    * { box-sizing: border-box; user-select: none; }
+    body { margin: 0; background: #050a14; color: #00ffcc; font-family: monospace; overflow: hidden; touch-action: none; }
+    canvas { display: block; width: 100vw; height: 100vh; }
+    #hangar { position: absolute; inset: 0; background: rgba(5,12,24,0.95); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 15px; z-index: 10; overflow-y: auto; }
+    h1 { margin: 0 0 5px; font-size: 22px; text-shadow: 0 0 10px #00ffcc; text-align: center; }
+    .sub { color: #88ccff; font-size: 12px; margin-bottom: 12px; text-align: center; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; width: 100%; max-width: 700px; }
+    .card { border: 1px solid #0088aa; background: rgba(0,40,60,0.6); padding: 10px; border-radius: 6px; cursor: pointer; }
+    .card:hover, .card:active { border-color: #00ffcc; background: rgba(0,120,140,0.5); }
+    .card h3 { margin: 0 0 3px; font-size: 15px; color: #fff; }
+    .role { font-size: 11px; color: #ffcc00; margin-bottom: 4px; display: block; }
+    .stat { font-size: 11px; color: #aaddff; line-height: 1.3; }
+    #hud { position: absolute; top: 10px; left: 15px; right: 15px; display: none; justify-content: space-between; pointer-events: none; font-size: 14px; font-weight: bold; }
+    #controls { position: absolute; bottom: 20px; right: 20px; display: none; gap: 12px; z-index: 5; }
+    .btn { width: 65px; height: 65px; border-radius: 50%; border: 2px solid #00ffcc; background: rgba(0,255,204,0.2); color: #fff; font-weight: bold; font-size: 12px; display: flex; align-items: center; justify-content: center; }
+  </style>
+</head>
+<body>
+  <div id="hangar">
+    <h1>✈ FIGHTER AIRCRAFT PILOT</h1>
+    <div class="sub">機体を選択して出撃（PC: 矢印/WASD旋回・Space機銃・Mミサイル）</div>
+    <div class="grid" id="list"></div>
+  </div>
+  <div id="hud">
+    <div>AIRCRAFT: <span id="h-name"></span><br>HP: <span id="h-hp">100</span>% | SCORE: <span id="h-sc">0</span></div>
+    <div style="text-align:right;">SPEED: <span id="h-sp"></span> kt<br>MSL: <span id="h-ms">READY</span></div>
+  </div>
+  <div id="controls">
+    <div class="btn" id="b-gun">GUN</div>
+    <div class="btn" id="b-msl" style="border-color:#ff4444;">MSL</div>
+  </div>
+  <canvas id="c"></canvas>
+
+  <script>
+    const c = document.getElementById('c'), ctx = c.getContext('2d');
+    const resize = () => { c.width = window.innerWidth; c.height = window.innerHeight; };
+    window.addEventListener('resize', resize); resize();
+
+    const DATA = [
+      { id:'F22', name:'F-22 Raptor', role:'制空ステルス戦闘機', spd:6.2, trn:0.08, hp:110, gun:90, msl:2, col:'#8fa3b0', desc:'万能ステルス・2連ミサイル' },
+      { id:'F35A', name:'F-35A Lightning II', role:'最新鋭マルチロール機', spd:5.5, trn:0.075, hp:115, gun:110, msl:3, col:'#6c7a89', desc:'3連誘導ミサイル搭載' },
+      { id:'Su27', name:'Su-27 Flanker', role:'重戦闘機・高機動', spd:6.0, trn:0.105, hp:105, gun:95, msl:2, col:'#5c97bf', desc:'圧倒的な旋回性能' },
+      { id:'SR71', name:'SR-71 Blackbird', role:'マッハ3超音速機', spd:8.8, trn:0.045, hp:90, gun:130, msl:1, col:'#2a303c', desc:'超音速で敵弾を振り切る' },
+      { id:'A10', name:'A-10 Thunderbolt II', role:'対地攻撃・重装甲機', spd:4.3, trn:0.065, hp:180, gun:45, msl:2, col:'#6b705c', desc:'重装甲＆ガトリング連射' },
+      { id:'B2', name:'B-2 Spirit', role:'ステルス戦略爆撃機', spd:4.8, trn:0.05, hp:150, gun:160, msl:6, col:'#3d4451', desc:'全翼機・6発同時ミサイル' }
+    ];
+
+    const list = document.getElementById('list');
+    DATA.forEach(ac => {
+      const d = document.createElement('div'); d.className = 'card';
+      d.innerHTML = `<h3>${ac.name}</h3><span class="role">${ac.role}</span><div class="stat">速度:${'★'.repeat(Math.round(ac.spd/1.8))} 旋回:${'★'.repeat(Math.round(ac.trn*45))}<br>装甲:${ac.hp} / ${ac.desc}</div>`;
+      d.onclick = () => start(ac);
+      list.appendChild(d);
+    });
+
+    let ac, p, bul, msl, ene, ptc, cld, keys = {}, sc = 0, lGun = 0, lMsl = -3000, run = false, tch = null, fGun = false;
+
+    function start(chosen) {
+      ac = chosen;
+      document.getElementById('hangar').style.display = 'none';
+      document.getElementById('hud').style.display = 'flex';
+      document.getElementById('controls').style.display = 'flex';
+      document.getElementById('h-name').textContent = ac.name;
+      p = { x: c.width/2, y: c.height/2, a: -1.57, hp: ac.hp, max: ac.hp };
+      bul = []; msl = []; ene = []; ptc = [];
+      cld = Array.from({length:15}, () => ({ x: Math.random()*c.width, y: Math.random()*c.height, r: 40+Math.random()*70 }));
+      sc = 0; lGun = 0; lMsl = -3000; run = true;
+      requestAnimationFrame(loop);
+    }
+
+    window.addEventListener('keydown', e => keys[e.code] = true);
+    window.addEventListener('keyup', e => keys[e.code] = false);
+    c.addEventListener('pointerdown', e => { if(run) tch = {x:e.clientX, y:e.clientY}; });
+    c.addEventListener('pointermove', e => { if(tch) tch = {x:e.clientX, y:e.clientY}; });
+    window.addEventListener('pointerup', () => { tch = null; fGun = false; });
+    document.getElementById('b-gun').addEventListener('pointerdown', e => { e.stopPropagation(); fGun = true; });
+    document.getElementById('b-msl').addEventListener('pointerdown', e => { e.stopPropagation(); fireMsl(); });
+
+    function drawPlane(id, col, isP) {
+      ctx.fillStyle = col; ctx.strokeStyle = isP ? '#00ffcc' : '#ff4444'; ctx.lineWidth = 1.5; ctx.beginPath();
+      if(id==='B2'){ ctx.moveTo(22,0); ctx.lineTo(-10,32); ctx.lineTo(-18,22); ctx.lineTo(-10,10); ctx.lineTo(-18,0); ctx.lineTo(-10,-10); ctx.lineTo(-18,-22); ctx.lineTo(-10,-32); }
+      else if(id==='SR71'){ ctx.moveTo(30,0); ctx.lineTo(5,6); ctx.lineTo(-22,16); ctx.lineTo(-26,12); ctx.lineTo(-20,4); ctx.lineTo(-28,0); ctx.lineTo(-20,-4); ctx.lineTo(-26,-12); ctx.lineTo(-22,-16); ctx.lineTo(5,-6); }
+      else if(id==='A10'){ ctx.moveTo(22,0); ctx.lineTo(6,5); ctx.lineTo(4,28); ctx.lineTo(-4,28); ctx.lineTo(-6,5); ctx.lineTo(-22,10); ctx.lineTo(-24,0); ctx.lineTo(-22,-10); ctx.lineTo(-6,-5); ctx.lineTo(-4,-28); ctx.lineTo(4,-28); ctx.lineTo(6,-5); }
+      else { ctx.moveTo(25,0); ctx.lineTo(5,6); ctx.lineTo(-12,21); ctx.lineTo(-17,16); ctx.lineTo(-12,6); ctx.lineTo(-23,10); ctx.lineTo(-20,0); ctx.lineTo(-23,-10); ctx.lineTo(-12,-6); ctx.lineTo(-17,-16); ctx.lineTo(-12,-21); ctx.lineTo(5,-6); }
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#00ffff'; ctx.beginPath(); ctx.ellipse(8,0,6,2.5,0,0,6.28); ctx.fill();
+    }
+
+    function fireMsl() {
+      const now = performance.now();
+      if(now - lMsl < 2500) return;
+      lMsl = now;
+      for(let i=0; i<ac.msl; i++) {
+        msl.push({ x:p.x, y:p.y, a:p.a+(i-(ac.msl-1)/2)*0.25, spd:ac.spd+3.5, tgt:ene[i%ene.length]||null, life:160 });
+      }
+    }
+
+    function boom(x, y, col, n=12) {
+      for(let i=0; i<n; i++) { const a=Math.random()*6.28, s=1+Math.random()*4; ptc.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,life:22,col}); }
+    }
+
+    function loop(now) {
+      if(!run) return;
+      ctx.fillStyle = '#0a192f'; ctx.fillRect(0,0,c.width,c.height);
+      let trn = 0;
+      if(keys['ArrowLeft']||keys['KeyA']) trn = -1;
+      if(keys['ArrowRight']||keys['KeyD']) trn = 1;
+      if(tch) {
+        let df = Math.atan2(tch.y-p.y, tch.x-p.x) - p.a;
+        while(df>Math.PI) df-=6.28; while(df<-Math.PI) df+=6.28;
+        trn = Math.max(-1, Math.min(1, df*3));
+      }
+      p.a += trn * ac.trn;
+      const vx = Math.cos(p.a)*ac.spd, vy = Math.sin(p.a)*ac.spd;
+      p.x = (p.x+vx+c.width)%c.width; p.y = (p.y+vy+c.height)%c.height;
+
+      ctx.fillStyle = 'rgba(255,255,255,0.05)';
+      cld.forEach(cl => { cl.x=(cl.x-vx*0.6+c.width)%c.width; cl.y=(cl.y-vy*0.6+c.height)%c.height; ctx.beginPath(); ctx.arc(cl.x,cl.y,cl.r,0,6.28); ctx.fill(); });
+
+      if((keys['Space']||fGun) && now-lGun > ac.gun) {
+        lGun = now;
+        const sp = (Math.random()-0.5)*(ac.id==='A10'?0.12:0.04);
+        bul.push({x:p.x+Math.cos(p.a)*20, y:p.y+Math.sin(p.a)*20, vx:Math.cos(p.a+sp)*14, vy:Math.sin(p.a+sp)*14, isP:true, life:55});
+      }
+      if(keys['KeyM']) fireMsl();
+
+      if(ene.length < 4+Math.floor(sc/1000) && Math.random()<0.025) {
+        ene.push({x:Math.random()<0.5?0:c.width, y:Math.random()*c.height, a:Math.random()*6.28, spd:3.5+Math.random(), hp:30, lS:0});
+      }
+
+      for(let i=bul.length-1; i>=0; i--) {
+        const b=bul[i]; b.x+=b.vx; b.y+=b.vy; b.life--;
+        ctx.fillStyle = b.isP?'#ffff00':'#ff3366'; ctx.beginPath(); ctx.arc(b.x,b.y,3.5,0,6.28); ctx.fill();
+        if(!b.isP && Math.hypot(p.x-b.x,p.y-b.y)<16) { bul.splice(i,1); p.hp-=12; boom(p.x,p.y,'#ff0000',8); continue; }
+        if(b.life<=0) bul.splice(i,1);
+      }
+
+      for(let i=msl.length-1; i>=0; i--) {
+        const m=msl[i];
+        if(m.tgt && ene.includes(m.tgt)) {
+          let df = Math.atan2(m.tgt.y-m.y, m.tgt.x-m.x) - m.a;
+          while(df>Math.PI) df-=6.28; while(df<-Math.PI) df+=6.28;
+          m.a += Math.max(-0.12, Math.min(0.12, df));
+        }
+        m.x+=Math.cos(m.a)*m.spd; m.y+=Math.sin(m.a)*m.spd; m.life--;
+        ctx.fillStyle='#ff4444'; ctx.beginPath(); ctx.arc(m.x,m.y,4.5,0,6.28); ctx.fill();
+        if(m.life<=0) msl.splice(i,1);
+      }
+
+      for(let i=ene.length-1; i>=0; i--) {
+        const e=ene[i];
+        let df = Math.atan2(p.y-e.y, p.x-e.x) - e.a;
+        while(df>Math.PI) df-=6.28; while(df<-Math.PI) df+=6.28;
+        e.a += Math.max(-0.04, Math.min(0.04, df));
+        e.x=(e.x+Math.cos(e.a)*e.spd+c.width)%c.width; e.y=(e.y+Math.sin(e.a)*e.spd+c.height)%c.height;
+        if(Math.abs(df)<0.3 && now-e.lS>1500) { e.lS=now; bul.push({x:e.x,y:e.y,vx:Math.cos(e.a)*7,vy:Math.sin(e.a)*7,isP:false,life:85}); }
+        ctx.save(); ctx.translate(e.x,e.y); ctx.rotate(e.a); drawPlane('Su27','#882233',false); ctx.restore();
+ctx.strokeStyle='rgba(255,68,68,0.6)'; ctx.strokeRect(e.x-18,e.y-18,36,36);
+bul.forEach((b,bi)=>{ if(b.isP && Math.hypot(e.x-b.x,e.y-b.y)<22){ bul.splice(bi,1); e.hp-=(ac.id==='A10'?15:10); boom(b.x,b.y,'#ffaa00',4); } });
+msl.forEach((m,mi)=>{ if(Math.hypot(e.x-m.x,e.y-m.y)<32){ msl.splice(mi,1); e.hp-=50; boom(m.x,m.y,'#ff4444',18); } });
+if(e.hp<=0) { boom(e.x,e.y,'#ff6600',22); ene.splice(i,1); sc+=200; }
+}
+ctx.save(); ctx.translate(p.x,p.y); ctx.rotate(p.a); drawPlane(ac.id,ac.col,true); ctx.restore();
+for(let i=ptc.length-1; i>=0; i--) {
+const pt=ptc[i]; pt.x+=pt.vx; pt.y+=pt.vy; pt.life--;
+ctx.fillStyle=pt.col; ctx.globalAlpha=pt.life/22; ctx.fillRect(pt.x,pt.y,3,3);
+if(pt.life<=0) ptc.splice(i,1);
+}
+ctx.globalAlpha=1;
+document.getElementById('h-hp').textContent = Math.max(0, Math.ceil((p.hp/p.max)100));
+document.getElementById('h-sc').textContent = sc;
+document.getElementById('h-sp').textContent = Math.floor(ac.spd240);
+const rdy = now-lMsl>=2500, mEl = document.getElementById('h-ms');
+mEl.textContent = rdy?'READY [M]':'RELOAD...'; mEl.style.color = rdy?'#00ffcc':'#ff4444';
+if(p.hp<=0) {
+run=false; alert(撃墜されました！\n機体: ${ac.name}\nスコア: ${sc});
+document.getElementById('hangar').style.display='flex'; document.getElementById('hud').style.display='none'; document.getElementById('controls').style.display='none';
+return;
+}
+requestAnimationFrame(loop);
+}
